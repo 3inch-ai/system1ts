@@ -1,0 +1,3 @@
+# ADRキットの設定
+template=TEMPLATE.md
+sections=背景・経緯|決めたこと|理由|変えたファイルと、それぞれの意図

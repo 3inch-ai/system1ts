@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# コミットごとにADRを必須にする。
+#  - ADRがステージされていなければ、コミットメッセージから下書きを作ってステージし、記入を促して中断する
+#  - ステージされていれば、必須セクションとTODO残存を検証して通す
+#  - マージコミットと ADR_SKIP=1 は素通し
+set -euo pipefail
+
+msgfile=${1:?prepare-commit-msg: message file required}
+src=${2:-}
+
+[ "${ADR_SKIP:-0}" = "1" ] && exit 0
+case "$src" in
+  merge|squash) exit 0 ;;
+esac
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+staged=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=AM | grep -E '^docs/adr/[0-9]{4}-.*\.md$' || true)
+
+if [ -n "$staged" ]; then
+  # shellcheck disable=SC2086
+  scripts/adr-check.sh $staged
+  exit 0
+fi
+
+title=$(sed -n '1{s/^#*[[:space:]]*//;p;}' "$msgfile" | cut -c1-80)
+[ -n "$title" ] || title="変更"
+
+path=$(scripts/adr-new.sh "$title")
+git add "$path"
+printf '\nADR: %s\n' "$path" >> "$msgfile"
+
+cat <<EOF
+
+──────────────────────────────────────────────
+ADR の下書きを作りました: $path
+コミットは中断しています。次の4つを埋めてから、もう一度 git commit してください。
+
+  1. 背景・経緯   … なぜ今この変更が必要になったか（依頼・障害・実測値）
+  2. 決めたこと   … 何をどう変えたか（後から同じ判断を再現できる粒度で）
+  3. 理由         … なぜその形にしたか
+  4. 変えたファイルと、それぞれの意図
+
+ルール: docs/adr/README.md ／ 緊急時のみ ADR_SKIP=1 git commit
+──────────────────────────────────────────────
+EOF
+exit 1
